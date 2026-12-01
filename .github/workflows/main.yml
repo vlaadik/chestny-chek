@@ -1,0 +1,22 @@
+name: Auto Post Chestny Chek
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * *'
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install requests pillow
+      - name: Run bot
+        env:
+          MAX_TOKEN: ${{ secrets.MAX_TOKEN }}
+          GIGACHAT_KEY: ${{ secrets.GIGACHAT_KEY }}
+        run: python bot.py
