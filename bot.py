@@ -21,27 +21,25 @@ def generate_post():
         '{"title": "Кофе в зернах 1 кг", "shop": "Пятёрочка", "old": "1299₽", "new": "649₽", "disc": "-50%"}'
     )
 
-    fallback_posts = [
-        (
-            f"🔥 ЧЕСТНЫЙ ЧЕК | УЛОВ ДНЯ ({today})\n\n"
-            "Проверили сегодняшние ценники в крупных сетях и отобрали позиции без накрутки:\n\n"
-            "1️⃣ Кофе зерновой Lavazza / Jacobs (1 кг)\n"
-            "💸 Было: 1 390 ₽ ➡️ Стало: 699 ₽ (-50%)\n"
-            "🏪 Где: Пятёрочка / Купер\n\n"
-            "2️⃣ Сыр Российский / Тильзитер (фасовка 400 г)\n"
-            "💸 Было: 449 ₽ ➡️ Стало: 249 ₽ (-45%)\n"
-            "🏪 Где: Магнит\n\n"
-            "3️⃣ Филе грудки цыпленка (охлажденное, 1 кг)\n"
-            "💸 Было: 489 ₽ ➡️ Стало: 319 ₽ (-35%)\n"
-            "🏪 Где: Самокат / Магнит Доставка\n\n"
-            "4️⃣ Капсулы для стирки (упаковка 30 шт.)\n"
-            "💸 Было: 899 ₽ ➡️ Стало: 449 ₽ (-50%)\n"
-            "🏪 Где: Пятёрочка\n\n"
-            "💡 Лайфхак дня: при заказе через доставку объединяйте товары со скидкой в одну корзину — часто срабатывает дополнительная скидка на первый или повторный заказ.\n\n"
-            "📲 Перешлите подборку близким, чтобы не переплачивать сегодня!",
-            {"title": "Кофе зерновой 1 кг", "shop": "Пятёрочка", "old": "1 390₽", "new": "699₽", "disc": "-50%"},
-        )
-    ]
+    default_text = (
+        f"🔥 ЧЕСТНЫЙ ЧЕК | УЛОВ ДНЯ ({today})\n\n"
+        "Проверили сегодняшние ценники в крупных сетях и отобрали позиции без накрутки:\n\n"
+        "1️⃣ Кофе зерновой Lavazza / Jacobs (1 кг)\n"
+        "💸 Было: 1 390 ₽ ➡️ Стало: 699 ₽ (-50%)\n"
+        "🏪 Где: Пятёрочка / Купер\n\n"
+        "2️⃣ Сыр Российский / Тильзитер (фасовка 400 г)\n"
+        "💸 Было: 449 ₽ ➡️ Стало: 249 ₽ (-45%)\n"
+        "🏪 Где: Магнит\n\n"
+        "3️⃣ Филе грудки цыпленка (охлажденное, 1 кг)\n"
+        "💸 Было: 489 ₽ ➡️ Стало: 319 ₽ (-35%)\n"
+        "🏪 Где: Самокат / Магнит Доставка\n\n"
+        "4️⃣ Капсулы для стирки (упаковка 30 шт.)\n"
+        "💸 Было: 899 ₽ ➡️ Стало: 449 ₽ (-50%)\n"
+        "🏪 Где: Пятёрочка\n\n"
+        "💡 Лайфхак дня: при заказе через доставку объединяйте товары со скидкой в одну корзину — часто срабатывает дополнительная скидка на первый или повторный заказ.\n\n"
+        "📲 Перешлите подборку близким, чтобы не переплачивать сегодня!"
+    )
+    default_card = {"title": "Кофе зерновой 1 кг", "shop": "Пятёрочка", "old": "1 390₽", "new": "699₽", "disc": "-50%"}
 
     try:
         res = requests.post(
@@ -52,7 +50,7 @@ def generate_post():
         if res.status_code == 200 and len(res.text.strip()) > 100:
             full_text = res.text.strip()
             lines = full_text.splitlines()
-            card_data = fallback_posts[0][1]
+            card_data = default_card
             post_lines = []
             for line in lines:
                 clean = line.strip()
@@ -69,7 +67,7 @@ def generate_post():
     except Exception as e:
         print("Используем резервный шаблон:", e)
 
-    return random.choice(fallback_posts)
+    return default_text, default_card
 
 
 def create_card_image(card_data, filename="card.png"):
@@ -77,9 +75,9 @@ def create_card_image(card_data, filename="card.png"):
     img = Image.new("RGB", (w, h), "#0F172A")
     draw = ImageDraw.Draw(img)
 
-    draw.rounded_rectangle([40, 40, w - 40, h - 40], radius=45, fill="#1E293B", outline="#10B981", width=6)
-    draw.rounded_rectangle(, radius=25, fill="#10B981")
-    draw.rounded_rectangle([w - 310, 80, w - 80, 185], radius=30, fill="#EF4444")
+    draw.rounded_rectangle((40, 40, w - 40, h - 40), radius=45, fill="#1E293B", outline="#10B981", width=6)
+    draw.rounded_rectangle((80, 80, 430, 185), radius=25, fill="#10B981")
+    draw.rounded_rectangle((w - 310, 80, w - 80, 185), radius=30, fill="#EF4444")
 
     try:
         font_bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
@@ -98,7 +96,7 @@ def create_card_image(card_data, filename="card.png"):
     title = str(card_data.get("title", "Товар дня"))[:36]
     draw.text((90, 350), title, fill="#F8FAFC", font=font_bold)
 
-    draw.rounded_rectangle([80, 520, w - 80, 760], radius=35, fill="#0F172A")
+    draw.rounded_rectangle((80, 520, w - 80, 760), radius=35, fill="#0F172A")
     draw.text((120, 560), f"Было: {card_data.get('old', '999₽')}", fill="#94A3B8", font=font_med)
     draw.text((120, 630), f"Стало: {card_data.get('new', '499₽')}", fill="#10B981", font=font_big)
 
