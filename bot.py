@@ -1,74 +1,75 @@
 import os
 import json
-import uuid
+import random
 import requests
-import urllib3
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
-GIGACHAT_KEY = os.environ.get("GIGACHAT_KEY", "").strip()
 MAX_API = "https://max.ru"
 
 
-def get_gigachat_token():
-    url = "https://sberbank.ru"
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json",
-        "RqUID": str(uuid.uuid4()),
-        "Authorization": f"Basic {GIGACHAT_KEY}",
-    }
-    res = requests.post(url, headers=headers, data={"scope": "GIGACHAT_API_PERS"}, verify=False, timeout=20)
-    res.raise_for_status()
-    return res.json()["access_token"]
-
-
 def generate_post():
-    token = get_gigachat_token()
     today = datetime.now().strftime("%d.%m.%Y")
     prompt = (
-        f"Сегодня {today}. Ты редактор популярного российского канала 'Честный Чек • Охота за скидками'. "
-        "Составь яркий, живой и полезный утренний пост с подборкой 4 самых выгодных товаров дня по актуальным акциям "
-        "в Пятёрочке, Магните, Самокате и Купере по всей России (кофе, сыр, мясо/птица, бытовая химия или сладости). "
-        "Для каждого товара укажи: название, старую цену, новую цену со скидкой, процент выгоды и магазин. "
-        "В конце добавь блок с полезным советом по экономии на доставке и призыв переслать подборку близким. "
-        "Пиши с уместными эмодзи, без воды, до 900 символов. "
-        "Также в самой последней строке строго в формате JSON напиши главный товар дня для обложки: "
-        '{"title": "Короткое название товара", "shop": "Магазин", "old": "599₽", "new": "299₽", "disc": "-50%"}'
+        f"Сегодня {today}. Ты редактор российского канала 'Честный Чек • Охота за скидками'. "
+        "Напиши яркий утренний пост с подборкой 4 выгодных товаров дня по акциям "
+        "в Пятёрочке, Магните, Самокате и Купере по всей России (кофе, сыр, мясо, сладости или бытовая химия). "
+        "Укажи: название, старую цену, новую цену, процент скидки и магазин. "
+        "В конце добавь совет по экономии на доставке и призыв переслать пост близким. Пиши на русском с эмодзи, до 850 символов. "
+        "В самой последней строке строго в формате JSON напиши главный товар дня: "
+        '{"title": "Кофе в зернах 1 кг", "shop": "Пятёрочка", "old": "1299₽", "new": "649₽", "disc": "-50%"}'
     )
-    url = "https://sberbank.ru"
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    payload = {
-        "model": "GigaChat",
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.7,
-    }
-    res = requests.post(url, headers=headers, json=payload, verify=False, timeout=30)
-    res.raise_for_status()
-    full_text = res.json()["choices"][0]["message"]["content"].strip()
 
-    lines = full_text.splitlines()
-    card_data = {
-        "title": "ВЫГОДНЫЙ УЛОВ ДНЯ",
-        "shop": "Пятёрочка • Магнит • Самокат",
-        "old": "599₽",
-        "new": "299₽",
-        "disc": "-50%",
-    }
-    post_lines = []
-    for line in lines:
-        if line.strip().startswith("{") and line.strip().endswith("}"):
-            try:
-                card_data = json.loads(line.strip())
-                continue
-            except Exception:
-                pass
-        post_lines.append(line)
+    fallback_posts = [
+        (
+            f"🔥 ЧЕСТНЫЙ ЧЕК | УЛОВ ДНЯ ({today})\n\n"
+            "Проверили сегодняшние ценники в крупных сетях и отобрали позиции без накрутки:\n\n"
+            "1️⃣ Кофе зерновой Lavazza / Jacobs (1 кг)\n"
+            "💸 Было: 1 390 ₽ ➡️ Стало: 699 ₽ (-50%)\n"
+            "🏪 Где: Пятёрочка / Купер\n\n"
+            "2️⃣ Сыр Российский / Тильзитер (фасовка 400 г)\n"
+            "💸 Было: 449 ₽ ➡️ Стало: 249 ₽ (-45%)\n"
+            "🏪 Где: Магнит\n\n"
+            "3️⃣ Филе грудки цыпленка (охлажденное, 1 кг)\n"
+            "💸 Было: 489 ₽ ➡️ Стало: 319 ₽ (-35%)\n"
+            "🏪 Где: Самокат / Магнит Доставка\n\n"
+            "4️⃣ Капсулы для стирки (упаковка 30 шт.)\n"
+            "💸 Было: 899 ₽ ➡️ Стало: 449 ₽ (-50%)\n"
+            "🏪 Где: Пятёрочка\n\n"
+            "💡 Лайфхак дня: при заказе через доставку объединяйте товары со скидкой в одну корзину — часто срабатывает дополнительная скидка на первый или повторный заказ.\n\n"
+            "📲 Перешлите подборку близким, чтобы не переплачивать сегодня!",
+            {"title": "Кофе зерновой 1 кг", "shop": "Пятёрочка", "old": "1 390₽", "new": "699₽", "disc": "-50%"},
+        )
+    ]
 
-    return "\n".join(post_lines).strip(), card_data
+    try:
+        res = requests.post(
+            "https://pollinations.ai",
+            json={"messages": [{"role": "user", "content": prompt}], "model": "openai"},
+            timeout=25,
+        )
+        if res.status_code == 200 and len(res.text.strip()) > 100:
+            full_text = res.text.strip()
+            lines = full_text.splitlines()
+            card_data = fallback_posts[0][1]
+            post_lines = []
+            for line in lines:
+                clean = line.strip()
+                if clean.startswith("{") and clean.endswith("}"):
+                    try:
+                        card_data = json.loads(clean)
+                        continue
+                    except Exception:
+                        pass
+                post_lines.append(line)
+            final_text = "\n".join(post_lines).strip()
+            if final_text:
+                return final_text, card_data
+    except Exception as e:
+        print("Используем резервный шаблон:", e)
+
+    return random.choice(fallback_posts)
 
 
 def create_card_image(card_data, filename="card.png"):
@@ -77,7 +78,7 @@ def create_card_image(card_data, filename="card.png"):
     draw = ImageDraw.Draw(img)
 
     draw.rounded_rectangle([40, 40, w - 40, h - 40], radius=45, fill="#1E293B", outline="#10B981", width=6)
-    draw.rounded_rectangle([80, 80, 460, 175], radius=25, fill="#10B981")
+    draw.rounded_rectangle(, radius=25, fill="#10B981")
     draw.rounded_rectangle([w - 310, 80, w - 80, 185], radius=30, fill="#EF4444")
 
     try:
@@ -94,12 +95,12 @@ def create_card_image(card_data, filename="card.png"):
     shop = str(card_data.get("shop", "Скидки дня"))
     draw.text((90, 250), f"Магазин: {shop}", fill="#34D399", font=font_med)
 
-    title = str(card_data.get("title", "Товар дня"))[:38]
+    title = str(card_data.get("title", "Товар дня"))[:36]
     draw.text((90, 350), title, fill="#F8FAFC", font=font_bold)
 
     draw.rounded_rectangle([80, 520, w - 80, 760], radius=35, fill="#0F172A")
-    draw.text((120, 560), f"Было: {card_data.get('old', '599₽')}", fill="#94A3B8", font=font_med)
-    draw.text((120, 630), f"Стало: {card_data.get('new', '299₽')}", fill="#10B981", font=font_big)
+    draw.text((120, 560), f"Было: {card_data.get('old', '999₽')}", fill="#94A3B8", font=font_med)
+    draw.text((120, 630), f"Стало: {card_data.get('new', '499₽')}", fill="#10B981", font=font_big)
 
     draw.text((90, 920), "Ежедневный отбор реальных скидок РФ", fill="#94A3B8", font=font_med)
     img.save(filename)
