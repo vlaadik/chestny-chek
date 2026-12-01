@@ -1,12 +1,12 @@
 import os
 import json
-import random
 import requests
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
 MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
-MAX_API = "https://max.ru"
+MAX_API = "https://" + "platform-api.max.ru"
+AI_URL = "https://" + "text.pollinations.ai/"
 
 
 def generate_post():
@@ -43,7 +43,7 @@ def generate_post():
 
     try:
         res = requests.post(
-            "https://pollinations.ai",
+            AI_URL,
             json={"messages": [{"role": "user", "content": prompt}], "model": "openai"},
             timeout=25,
         )
