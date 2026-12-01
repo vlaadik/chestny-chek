@@ -1,0 +1,10 @@
+SHOPS = [
+    {"name": "Пятёрочка", "color": "#E30613", "emoji": "🔴", "title": "Кофе в зернах Lavazza 1 кг", "old": "1 390₽", "new": "699₽", "disc": "-50%", "img": "vibrant 3d render of roasted coffee beans bag and cup, red and emerald studio lighting, no text"},
+    {"name": "Магнит", "color": "#D6001C", "emoji": "🔺", "title": "Сыр Тильзитер / Российский 400г", "old": "449₽", "new": "249₽", "disc": "-45%", "img": "juicy 3d render of gourmet cheese slices and wheel on dark slate, red neon accents, no text"},
+    {"name": "Лента", "color": "#003C96", "emoji": "🔵", "title": "Оливковое масло Extra Virgin 500мл", "old": "899₽", "new": "449₽", "disc": "-50%", "img": "luxury 3d render of golden olive oil glass bottle with olives, royal blue studio lighting, no text"},
+    {"name": "Самокат", "color": "#FF335F", "emoji": "🩷", "title": "Филе грудки цыпленка 1 кг", "old": "489₽", "new": "319₽", "disc": "-35%", "img": "appetizing 3d render of grilled chicken breast fillet with herbs, pink and dark studio lighting, no text"},
+    {"name": "Яндекс Лавка", "color": "#FC3F1D", "emoji": "🟠", "title": "Свежая выпечка и круассаны", "old": "360₽", "new": "199₽", "disc": "-45%", "img": "mouthwatering 3d render of golden croissants and iced latte, bright orange studio lighting, no text"},
+    {"name": "Ozon fresh", "color": "#005BFF", "emoji": "💎", "title": "Форель слабосоленая филе 200г", "old": "549₽", "new": "329₽", "disc": "-40%", "img": "appetizing 3d render of fresh salmon fillet slices with lemon, electric blue studio lighting, no text"},
+    {"name": "Купер", "color": "#21A038", "emoji": "🟢", "title": "Капсулы для стирки 30 шт", "old": "899₽", "new": "449₽", "disc": "-50%", "img": "bright 3d render of colorful laundry pods splashing in water, emerald green neon lighting, no text"},
+    {"name": "ВкусВилл", "color": "#009B3A", "emoji": "🌿", "title": "Манго Египет спелое 1 кг", "old": "590₽", "new": "349₽", "disc": "-41%", "img": "juicy 3d render of sliced ripe mango splashing with juice droplets, fresh green studio lighting, no text"},
+]
