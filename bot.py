@@ -4,7 +4,6 @@ from PIL import Image, ImageDraw, ImageFont
 from shops import SHOPS
 
 MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
-SAVED_CID = os.environ.get("CHANNEL_ID", "").strip()
 MAX_API = "https://" + "platform-api.max.ru"
 AI_TEXT = "https://" + "text.pollinations.ai/"
 
@@ -60,14 +59,11 @@ def make_image(s, card, fn="card.png"):
     img = Image.new("RGB", (w, h), "#0B1120")
     d = ImageDraw.Draw(img)
 
-    # Яркие декоративные круги и акценты в фирменном цвете магазина
     sc = s["color"]
     d.ellipse((580, -140, 1220, 500), fill=sc)
     d.ellipse((650, -70, 1150, 430), fill="#111827")
     d.ellipse((-180, 480, 460, 1120), fill="#064E3B")
     d.rounded_rectangle((28, 28, w - 28, h - 28), radius=48, outline="#1E293B", width=6)
-
-    # Центральная карточка-витрина с ценой
     d.rounded_rectangle((45, 220, w - 45, 1025), radius=44, fill="#111827", outline=sc, width=5)
 
     try:
@@ -79,7 +75,6 @@ def make_image(s, card, fn="card.png"):
     except Exception:
         fb = fbig = fm = fl1 = fl2 = ImageFont.load_default()
 
-    # Фирменный логотип ЧЕСТНЫЙ ЧЕК
     d.rounded_rectangle((45, 45, 505, 165), radius=32, fill="#0F172A", outline="#10B981", width=4)
     d.rounded_rectangle((69, 67, 135, 143), radius=12, fill="#FFFFFF")
     d.line((83, 89, 121, 89), fill="#94A3B8", width=4)
@@ -88,16 +83,13 @@ def make_image(s, card, fn="card.png"):
     d.text((153, 69), "ЧЕСТНЫЙ ЧЕК", fill="#FFFFFF", font=fl1)
     d.text((153, 113), "ОХОТА ЗА СКИДКАМИ", fill="#34D399", font=fl2)
 
-    # Стикер скидки сверху справа
     d.rounded_rectangle((w - 300, 45, w - 45, 165), radius=34, fill="#FF2E4C", outline="#FFFFFF", width=3)
     d.text((w - 262, 74), str(card.get("disc", "-50%")), fill="#FFFFFF", font=fb)
 
-    # Плашка магазина и заголовок товара
     d.rounded_rectangle((85, 265, 560, 340), radius=22, fill=sc)
     d.text((115, 279), f"★ {s['name'].upper()}", fill="#FFFFFF", font=fm)
     d.text((85, 385), str(card.get("title", "Товар дня"))[:30], fill="#FFFFFF", font=fb)
 
-    # Яркий блок ценников
     d.rounded_rectangle((85, 510, w - 85, 830), radius=36, fill="#0B1120", outline="#10B981", width=3)
     d.text((125, 550), f"Обычная цена: {card.get('old', '999₽')}", fill="#94A3B8", font=fm)
     d.line((125, 572, 520, 572), fill="#EF4444", width=5)
@@ -110,37 +102,40 @@ def make_image(s, card, fn="card.png"):
 
 
 def get_cid():
-    if SAVED_CID:
-        return SAVED_CID
     h = {"Authorization": MAX_TOKEN}
-    r1 = requests.get(f"{MAX_API}/chats", headers=h, timeout=30)
+    r1 = requests.get(f"{MAX_API}/chats", headers=h, timeout=15)
+    print("Ответ /chats:", r1.text[:300])
     if r1.status_code == 200:
         for ch in r1.json().get("chats", []):
-            if ch.get("chat_id") and ch.get("type") in ("channel", "chat"):
+            if ch.get("chat_id"):
                 return ch["chat_id"]
-    r2 = requests.get(f"{MAX_API}/updates", headers=h, timeout=30)
-    if r2.status_code == 200:
-        for u in reversed(r2.json().get("updates", [])):
-            m = u.get("message", {})
-            if m.get("recipient", {}).get("chat_id"):
-                return m["recipient"]["chat_id"]
-            if m.get("link", {}).get("chat_id"):
-                return m["link"]["chat_id"]
-    raise RuntimeError("Напиши любое слово в канал MAX перед запуском!")
+    try:
+        r2 = requests.get(f"{MAX_API}/updates?timeout=2", headers=h, timeout=8)
+        if r2.status_code == 200:
+            for u in reversed(r2.json().get("updates", [])):
+                m = u.get("message", {})
+                if m.get("recipient", {}).get("chat_id"):
+                    return m["recipient"]["chat_id"]
+                if m.get("link", {}).get("chat_id"):
+                    return m["link"]["chat_id"]
+    except Exception:
+        pass
+    raise RuntimeError("Напиши любое слово в канал MAX и нажми Run workflow!")
 
 
 def send_max(cid, text, path):
     h = {"Authorization": MAX_TOKEN}
-    up = requests.post(f"{MAX_API}/uploads?type=image", headers=h, timeout=30).json()["url"]
+    up = requests.post(f"{MAX_API}/uploads?type=image", headers=h, timeout=20).json()["url"]
     with open(path, "rb") as f:
-        ph = requests.post(up, files={"data": f}, timeout=45).json()
-    requests.post(f"{MAX_API}/messages?chat_id={cid}", headers={**h, "Content-Type": "application/json"}, json={"text": text, "attachments": [{"type": "image", "payload": ph}]}, timeout=30).raise_for_status()
+        ph = requests.post(up, files={"data": f}, timeout=30).json()
+    requests.post(f"{MAX_API}/messages?chat_id={cid}", headers={**h, "Content-Type": "application/json"}, json={"text": text, "attachments": [{"type": "image", "payload": ph}]}, timeout=20).raise_for_status()
 
 
 if __name__ == "__main__":
     mode = sys.argv.pop(1) if len(sys.argv) > 1 else "all"
     sel = SHOPS[:3] if mode == "morning" else SHOPS[3:6] if mode == "day" else SHOPS[6:] if mode == "evening" else SHOPS
     cid = get_cid()
+    print("ID КАНАЛА:", cid)
     for i, s in enumerate(sel):
         txt, cd = make_post(s)
         img = make_image(s, cd, f"c_{i}.png")
