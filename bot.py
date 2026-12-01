@@ -96,32 +96,43 @@ def make_image(s, card, fn="card.png"):
 
 
 def get_cid():
-    r = requests.get(f"{MAX_API}/updates", headers={"Authorization": MAX_TOKEN}, timeout=15)
-    r.raise_for_status()
-    for u in reversed(r.json().get("updates", [])):
-        m = u.get("message", {})
-        if m.get("recipient", {}).get("chat_type") == "channel":
-            return m["recipient"]["chat_id"]
-        if m.get("link", {}).get("chat_id"):
-            return m["link"]["chat_id"]
+    h = {"Authorization": MAX_TOKEN}
+    for url in (f"{MAX_API}/chats", f"{MAX_API}/updates"):
+        try:
+            r = requests.get(url, headers=h, timeout=45)
+            if r.status_code == 200:
+                data = r.json()
+                for ch in data.get("chats", []):
+                    if ch.get("type") == "channel" and ch.get("chat_id"):
+                        return ch["chat_id"]
+                for u in reversed(data.get("updates", [])):
+                    m = u.get("message", {})
+                    if m.get("recipient", {}).get("chat_type") == "channel":
+                        return m["recipient"]["chat_id"]
+                    if m.get("link", {}).get("chat_id"):
+                        return m["link"]["chat_id"]
+        except Exception as e:
+            print("Повтор запроса:", e)
     raise RuntimeError("Не найден ID канала!")
 
 
 def send_max(cid, text, path):
     h = {"Authorization": MAX_TOKEN}
-    up = requests.post(f"{MAX_API}/uploads?type=image", headers=h, timeout=15).json()["url"]
+    up = requests.post(f"{MAX_API}/uploads?type=image", headers=h, timeout=45).json()["url"]
     with open(path, "rb") as f:
-        ph = requests.post(up, files={"data": f}, timeout=30).json()
-    requests.post(f"{MAX_API}/messages?chat_id={cid}", headers={**h, "Content-Type": "application/json"}, json={"text": text, "attachments": [{"type": "image", "payload": ph}]}, timeout=20).raise_for_status()
+        ph = requests.post(up, files={"data": f}, timeout=45).json()
+    requests.post(f"{MAX_API}/messages?chat_id={cid}", headers={**h, "Content-Type": "application/json"}, json={"text": text, "attachments": [{"type": "image", "payload": ph}]}, timeout=45).raise_for_status()
 
 
 if __name__ == "__main__":
     mode = sys.argv.pop(1) if len(sys.argv) > 1 else "all"
     sel = SHOPS[:3] if mode == "morning" else SHOPS[3:6] if mode == "day" else SHOPS[6:] if mode == "evening" else SHOPS
     cid = get_cid()
+    print("ID канала:", cid)
     for i, s in enumerate(sel):
         txt, cd = make_post(s)
         img = make_image(s, cd, f"c_{i}.png")
         send_max(cid, txt, img)
+        print("Опубликовано:", s["name"])
         if i < len(sel) - 1:
             time.sleep(5)
