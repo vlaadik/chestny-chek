@@ -77,7 +77,7 @@ def create_card_image(card_data, filename="card.png"):
     draw = ImageDraw.Draw(img)
 
     draw.rounded_rectangle([40, 40, w - 40, h - 40], radius=45, fill="#1E293B", outline="#10B981", width=6)
-    draw.rounded_rectangle([80, 80, 460, 185], radius=25, fill="#10B981")
+    draw.rounded_rectangle([80, 80, 460, 175], radius=25, fill="#10B981")
     draw.rounded_rectangle([w - 310, 80, w - 80, 185], radius=30, fill="#EF4444")
 
     try:
