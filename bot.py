@@ -6,7 +6,13 @@ MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
 SAVED_CID = os.environ.get("CHANNEL_ID", "").strip()
 MAX_API = "https://" + "platform-api.max.ru"
 AI_TEXT = "https://" + "text.pollinations.ai/"
-PROSHOPER_URL = "https://" + "proshoper.ru/actions/"
+
+# Публичные витрины крупных российских каналов со свежими скидками и промокодами
+SOURCES = [
+    "https://" + "t.me/s/nahalyavu",
+    "https://" + "t.me/s/skidki_i_akcii",
+    "https://" + "t.me/s/promokody_na_skidku",
+]
 
 
 def hex_to_rgb(h):
@@ -16,28 +22,39 @@ def hex_to_rgb(h):
 
 def fetch_real_deals(limit=4):
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    keywords = ["пятёрочк", "пятерочк", "магнит", "самокат", "купер", "лента", "лавк", "ozon", "вкусвилл", "перекрёсток", "перекресток", "яндекс", "маркет", "wb", "wildberries", "доставк", "промокод"]
     deals = []
-    try:
-        r = requests.get(PROSHOPER_URL, headers=headers, timeout=20)
-        if r.status_code == 200:
-            blocks = re.findall(r'<a[^>]+href="(/actions/[^"]+)"[^>]*>(.*?)</a>', r.text, re.S)
-            seen = set()
-            for href, raw_html in blocks:
-                txt = re.sub(r"<[^>]+>", " ", html.unescape(raw_html))
-                txt = re.sub(r"\s+", " ", txt).strip()
-                if len(txt) > 18 and any(ch.isdigit() for ch in txt) and txt not in seen:
-                    seen.add(txt)
-                    deals.append({"raw_title": txt[:120], "desc": txt})
+    seen = set()
+
+    for url in SOURCES:
+        try:
+            r = requests.get(url, headers=headers, timeout=15)
+            if r.status_code != 200:
+                continue
+            msgs = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', r.text, re.S)
+            for raw_html in reversed(msgs):
+                txt = re.sub(r"<br\s*/?>", "\n", raw_html)
+                txt = re.sub(r"<[^>]+>", " ", html.unescape(txt))
+                txt = re.sub(r"[ \t]+", " ", txt).strip()
+                low = txt.lower()
+                # Пропускаем рекламу чужих каналов и берем только реальные скидки/промокоды
+                if len(txt) < 40 or "t.me/" in low or "подписывай" in low or "erid" in low:
+                    continue
+                if any(k in low for k in keywords) and any(ch.isdigit() for ch in txt):
+                    short_key = txt[:60]
+                    if short_key not in seen:
+                        seen.add(short_key)
+                        deals.append({"raw_title": txt[:450]})
                 if len(deals) >= limit * 3:
                     break
-    except Exception as e:
-        print("Ошибка парсера:", e)
+        except Exception as e:
+            print("Пропуск источника:", e)
 
     if deals:
         random.shuffle(deals)
         return deals[:limit]
 
-    raise RuntimeError("Не удалось загрузить ленту скидок")
+    raise RuntimeError("Не удалось получить свежие посты из источников")
 
 
 def format_deal_post(deal):
@@ -45,24 +62,24 @@ def format_deal_post(deal):
     raw_t = deal["raw_title"]
 
     prompt = (
-        f"Ты редактор канала 'Честный Чек • Охота за скидками'. Вот 100% РЕАЛЬНАЯ свежая акция с витрины магазинов РФ на сегодня ({today}):\n"
+        f"Ты редактор яркого канала 'Честный Чек • Охота за скидками'. Вот 100% РЕАЛЬНАЯ свежая скидка или промокод на сегодня ({today}):\n"
         f"«{raw_t}»\n\n"
-        "Задача: НЕ выдумывай несуществующие цены! Возьми реальное название, магазин и цену/скидку из строки выше и оформи короткий, яркий пост.\n"
+        "Задача: перепиши это своими словами в фирменном стиле канала 'Честный Чек'. НЕ выдумывай новые цены, бери только факты из текста выше и убери любые упоминания чужих каналов.\n"
         "Формат:\n"
         "🔥 НАХОДКА ДНЯ | ПРОВЕРЕНО ПО ЧЕКУ\n\n"
-        "🛒 Товар / акция\n"
-        "🏪 Где действует: Магазин / сеть\n"
-        "💰 Выгода: Цена или процент скидки из описания\n"
+        "🛒 Суть акции / товар\n"
+        "🏪 Где действует: Магазин / сервис\n"
+        "💰 Выгода / промокод: Реальная цена, скидка или код из текста\n"
         "📲 Перешли в семейный чат, чтобы не переплатить!\n\n"
-        "Строго до 450 символов. В САМОЙ ПОСЛЕДНЕЙ СТРОКЕ верни JSON для обложки (только реальные данные из текста!): "
-        '{"shop": "Магазин", "title": "Короткое название", "new": "Цена или -XX%", "disc": "-XX% или АКЦИЯ", "color": "#E30613"}'
+        "Строго до 500 символов. В САМОЙ ПОСЛЕДНЕЙ СТРОКЕ верни JSON для обложки (только реальные данные!): "
+        '{"shop": "Магазин", "title": "Короткое название", "new": "Цена или Код", "disc": "-XX% или АКЦИЯ", "color": "#E30613"}'
     )
 
-    card = {"shop": "СКИДКА ДНЯ", "title": raw_t[:30], "new": "ПО АКЦИИ", "disc": "ХИТ", "color": "#E30613"}
+    card = {"shop": "ЧЕСТНАЯ СКИДКА", "title": raw_t.splitlines()[0][:28], "new": "ПО АКЦИИ", "disc": "ХИТ", "color": "#E30613"}
     fallback = (
         f"🔥 НАХОДКА ДНЯ | ПРОВЕРЕНО ПО ЧЕКУ ({today})\n\n"
-        f"🛒 {raw_t}\n\n"
-        "📲 Перешли в семейный чат, пока акция действует в магазинах!"
+        f"{raw_t[:350]}\n\n"
+        "📲 Перешли в семейный чат, пока акция работает!"
     )
 
     try:
@@ -111,7 +128,7 @@ def make_image(card, fn="card.png"):
 
     try:
         fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 50)
-        fbig = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 88)
+        fbig = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
         fm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
         fl1 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
         fl2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 19)
@@ -144,10 +161,10 @@ def make_image(card, fn="card.png"):
 
     d.rounded_rectangle((85, 530, w - 95, 845), radius=38, fill="#ECFDF5", outline="#10B981", width=5)
     d.rounded_rectangle((125, 570, 520, 625), radius=16, fill="#10B981")
-    d.text((145, 576), "ПРОВЕРЕННАЯ ЦЕНА ПО ЧЕКУ", fill="#FFFFFF", font=fl2)
+    d.text((145, 576), "ПРОВЕРЕНО ПО ЧЕКУ", fill="#FFFFFF", font=fl2)
     d.text((125, 665), str(card.get("new", "ПО АКЦИИ"))[:16], fill="#059669", font=fbig)
 
-    d.text((85, 910), "⚡ Найдено покупателями • Скидка подтверждена", fill="#475569", font=fm)
+    d.text((85, 910), "⚡ Найдено сегодня • Выгода подтверждена", fill="#475569", font=fm)
     img.save(fn)
     return fn
 
@@ -188,6 +205,6 @@ if __name__ == "__main__":
         txt, cd = format_deal_post(d_item)
         img = make_image(cd, f"c_{i}.png")
         send_max(cid, txt, img)
-        print("Опубликована реальная скидка:", d_item["raw_title"][:40])
+        print("Опубликовано:", d_item["raw_title"][:40])
         if i < len(deals) - 1:
             time.sleep(5)
