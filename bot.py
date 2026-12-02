@@ -1,5 +1,4 @@
-import os, sys, json, time, re, math, html, requests
-import xml.etree.ElementTree as ET
+import os, sys, json, time, re, math, html, random, requests
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
@@ -7,7 +6,7 @@ MAX_TOKEN = os.environ.get("MAX_TOKEN", "").strip()
 SAVED_CID = os.environ.get("CHANNEL_ID", "").strip()
 MAX_API = "https://" + "platform-api.max.ru"
 AI_TEXT = "https://" + "text.pollinations.ai/"
-RSS_URL = "https://" + "www.pepper.ru/rss/hot"
+PROSHOPER_URL = "https://" + "proshoper.ru/actions/"
 
 
 def hex_to_rgb(h):
@@ -15,74 +14,61 @@ def hex_to_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def fetch_real_deals(limit=6):
+def fetch_real_deals(limit=4):
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    r = requests.get(RSS_URL, headers=headers, timeout=20)
-    r.raise_for_status()
-    root = ET.fromstring(r.content)
-
-    keywords = ["пятёрочк", "пятерочк", "магнит", "самокат", "купер", "лента", "лавк", "ozon", "вкусвилл", "перекрёсток", "перекресток", "кофе", "сыр", "чай", "шоколад", "капсул", "масло", "мясо", "сок", "порошок", "шампунь"]
     deals = []
+    try:
+        r = requests.get(PROSHOPER_URL, headers=headers, timeout=20)
+        if r.status_code == 200:
+            blocks = re.findall(r'<a[^>]+href="(/actions/[^"]+)"[^>]*>(.*?)</a>', r.text, re.S)
+            seen = set()
+            for href, raw_html in blocks:
+                txt = re.sub(r"<[^>]+>", " ", html.unescape(raw_html))
+                txt = re.sub(r"\s+", " ", txt).strip()
+                if len(txt) > 18 and any(ch.isdigit() for ch in txt) and txt not in seen:
+                    seen.add(txt)
+                    deals.append({"raw_title": txt[:120], "desc": txt})
+                if len(deals) >= limit * 3:
+                    break
+    except Exception as e:
+        print("Ошибка парсера:", e)
 
-    for item in root.findall(".//item"):
-        title = html.unescape(item.findtext("title") or "").strip()
-        desc_raw = html.unescape(item.findtext("description") or "")
-        desc = re.sub(r"<[^>]+>", " ", desc_raw)
-        desc = re.sub(r"\s+", " ", desc).strip()[:450]
-        link = (item.findtext("link") or "").strip()
+    if deals:
+        random.shuffle(deals)
+        return deals[:limit]
 
-        low = (title + " " + desc).lower()
-        if any(k in low for k in keywords):
-            deals.append({"raw_title": title, "desc": desc, "link": link})
-        if len(deals) >= limit:
-            break
-
-    # Если по узким словам мало, добираем самые горячие общие скидки дня
-    if len(deals) < 3:
-        for item in root.findall(".//item")[:limit]:
-            title = html.unescape(item.findtext("title") or "").strip()
-            desc = re.sub(r"<[^>]+>", " ", html.unescape(item.findtext("description") or "")).strip()[:450]
-            link = (item.findtext("link") or "").strip()
-            if not any(d["raw_title"] == title for d in deals):
-                deals.append({"raw_title": title, "desc": desc, "link": link})
-            if len(deals) >= limit:
-                break
-
-    return deals
+    raise RuntimeError("Не удалось загрузить ленту скидок")
 
 
 def format_deal_post(deal):
     today = datetime.now().strftime("%d.%m")
     raw_t = deal["raw_title"]
-    desc = deal["desc"]
 
     prompt = (
-        f"Ты редактор канала 'Честный Чек • Охота за скидками'. Вот 100% РЕАЛЬНАЯ свежая скидка, найденная покупателями сегодня ({today}):\n"
-        f"Заголовок: {raw_t}\nОписание: {desc}\n\n"
-        "Задача: НЕ выдумывай новые цены! Возьми ТОЛЬКО реальные цифры и магазин из текста выше и оформи короткий, яркий пост для канала.\n"
+        f"Ты редактор канала 'Честный Чек • Охота за скидками'. Вот 100% РЕАЛЬНАЯ свежая акция с витрины магазинов РФ на сегодня ({today}):\n"
+        f"«{raw_t}»\n\n"
+        "Задача: НЕ выдумывай несуществующие цены! Возьми реальное название, магазин и цену/скидку из строки выше и оформи короткий, яркий пост.\n"
         "Формат:\n"
         "🔥 НАХОДКА ДНЯ | ПРОВЕРЕНО ПО ЧЕКУ\n\n"
-        "🛒 Точное название товара\n"
-        "🏪 Где брать: Магазин/сервис\n"
-        "💰 Цена по акции: ... (если указана старая цена или процент скидки — добавь)\n"
-        "📝 Суть предложения в 1–2 коротких предложениях.\n"
-        "📲 Перешли тому, кому пригодится!\n\n"
-        "Строго до 550 символов. В САМОЙ ПОСЛЕДНЕЙ СТРОКЕ верни JSON для обложки (только реальные данные из текста!): "
-        '{"shop": "Магазин", "title": "Короткое название", "new": "Цена", "disc": "-XX% или ХИТ", "color": "#10B981"}'
+        "🛒 Товар / акция\n"
+        "🏪 Где действует: Магазин / сеть\n"
+        "💰 Выгода: Цена или процент скидки из описания\n"
+        "📲 Перешли в семейный чат, чтобы не переплатить!\n\n"
+        "Строго до 450 символов. В САМОЙ ПОСЛЕДНЕЙ СТРОКЕ верни JSON для обложки (только реальные данные из текста!): "
+        '{"shop": "Магазин", "title": "Короткое название", "new": "Цена или -XX%", "disc": "-XX% или АКЦИЯ", "color": "#E30613"}'
     )
 
     card = {"shop": "СКИДКА ДНЯ", "title": raw_t[:30], "new": "ПО АКЦИИ", "disc": "ХИТ", "color": "#E30613"}
     fallback = (
         f"🔥 НАХОДКА ДНЯ | ПРОВЕРЕНО ПО ЧЕКУ ({today})\n\n"
         f"🛒 {raw_t}\n\n"
-        f"📝 {desc[:260]}...\n\n"
-        "📲 Перешли близким, пока акция активна!"
+        "📲 Перешли в семейный чат, пока акция действует в магазинах!"
     )
 
     try:
         r = requests.post(AI_TEXT, json={"messages": [{"role": "user", "content": prompt}], "model": "openai"}, timeout=25)
         txt = r.text.strip()
-        if r.status_code == 200 and len(txt) > 70 and "не могу" not in txt.lower():
+        if r.status_code == 200 and len(txt) > 60 and "не могу" not in txt.lower():
             lines, out = txt.splitlines(), []
             for ln in lines:
                 c = ln.strip()
@@ -114,9 +100,9 @@ def make_image(card, fn="card.png"):
 
     for y in range(h):
         ratio = y / h
-        r = int(base_rgb * (1 - ratio * 0.5) + 16 * (ratio * 0.5))
-        g = int(base_rgb * (1 - ratio * 0.5) + 185 * (ratio * 0.5))
-        b = int(base_rgb * (1 - ratio * 0.5) + 129 * (ratio * 0.5))
+        r = int(base_rgb[0] * (1 - ratio * 0.5) + 16 * (ratio * 0.5))
+        g = int(base_rgb[1] * (1 - ratio * 0.5) + 185 * (ratio * 0.5))
+        b = int(base_rgb[2] * (1 - ratio * 0.5) + 129 * (ratio * 0.5))
         d.line((0, y, w, y), fill=(r, g, b))
 
     for angle in range(0, 360, 30):
@@ -150,14 +136,12 @@ def make_image(card, fn="card.png"):
     d.rounded_rectangle((85, 255, 620, 335), radius=24, fill=card.get("color", "#E30613"))
     d.text((115, 271), f"★ {str(card.get('shop', 'АКЦИЯ')).upper()[:18]}", fill="#FFFFFF", font=fm)
 
-    # Перенос длинного названия на 2 строки
     title = str(card.get("title", "Товар дня"))
     line1, line2 = title[:26], title[26:52]
     d.text((85, 375), line1, fill="#0F172A", font=fb)
     if line2:
         d.text((85, 440), line2, fill="#0F172A", font=fb)
 
-    # Изумрудный блок реальной цены
     d.rounded_rectangle((85, 530, w - 95, 845), radius=38, fill="#ECFDF5", outline="#10B981", width=5)
     d.rounded_rectangle((125, 570, 520, 625), radius=16, fill="#10B981")
     d.text((145, 576), "ПРОВЕРЕННАЯ ЦЕНА ПО ЧЕКУ", fill="#FFFFFF", font=fl2)
